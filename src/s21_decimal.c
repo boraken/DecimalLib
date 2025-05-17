@@ -219,3 +219,108 @@ int s21_div(s21_decimal value_1, s21_decimal value_2, s21_decimal* result) {
   return err_flag;
 }
 
+int s21_floor(s21_decimal value, s21_decimal* result) {
+  if (!result) return ERROR;
+  int scale = check_scale_dec(&value);
+  if (scale > 28) return ERROR;
+
+  int exit = 0;
+  *result = value;
+  int sign = check_sign_dec(value);
+
+  if (scale == 0) {
+  } else if (is_zero(&value))
+    set_scale_dec(result, 0);
+  else if (!sign) {
+    while (scale > 0) {
+      s21_div_by_10(result);
+      scale--;
+    }
+    set_scale_dec(result, 0);
+  } else {
+    s21_decimal one = {{1, 0, 0, 0}};
+    s21_decimal tmp = value;
+    int original_sign = sign;
+    while (scale > 0 && exit == 0) {
+      s21_div_by_10(&tmp);
+      scale--;
+      if (is_zero(&tmp)) {
+        set_sign_dec(&one, original_sign);
+        *result = one;
+        set_scale_dec(result, 0);
+        exit = 1;
+      }
+    }
+    if (!exit) {
+      set_scale_dec(&tmp, 0);
+      set_sign_dec(&tmp, original_sign);
+      if (s21_is_not_equal(tmp, value)) {
+        s21_sub(tmp, one, result);
+      } else {
+        *result = tmp;
+      }
+    }
+  }
+  return SUCCESS;
+}
+
+int s21_round(s21_decimal value, s21_decimal* result) {
+  if (!result || check_scale_dec(&value) > 28) return ERROR;
+
+  s21_decimal half = {{5, 0, 0, 0}};
+  set_scale_dec(&half, 1);
+
+  s21_decimal truncated = {0};
+  s21_truncate(value, &truncated);
+
+  s21_decimal fractional = {0};
+  s21_sub(value, truncated, &fractional);
+
+  int sign = check_sign_dec(value);
+  s21_abs(fractional, &fractional);
+
+  int cmp_res = s21_is_less(half, fractional);
+
+  if (cmp_res || s21_is_equal(fractional, half)) {
+    s21_decimal one = {{1, 0, 0, 0}};
+    if (sign) {
+      s21_sub(truncated, one, result);
+    } else {
+      s21_add(truncated, one, result);
+    }
+  } else {
+    *result = truncated;
+  }
+
+  set_scale_dec(result, 0);
+  set_sign_dec(result, sign);
+
+  return SUCCESS;
+}
+
+int s21_truncate(s21_decimal value, s21_decimal* result) {
+  if (!result) return ERROR;
+  int scale = check_scale_dec(&value);
+  if (scale > 28) return ERROR;
+
+  *result = value;
+
+  while (scale-- > 0) {
+    s21_div_by_10(result);
+  }
+
+  set_scale_dec(result, 0);
+  return SUCCESS;
+}
+
+int s21_negate(s21_decimal value, s21_decimal* result) {
+  if (!result) return ERROR;
+  int scale_error = check_scale_dec(&value);
+  if (scale_error > 28) return ERROR;
+
+  *result = value;
+  set_sign_dec(result, !check_sign_dec(value));
+
+  return SUCCESS;
+}
+
