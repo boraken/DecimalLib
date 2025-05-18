@@ -324,3 +324,121 @@ int s21_negate(s21_decimal value, s21_decimal* result) {
   return SUCCESS;
 }
 
+int s21_from_int_to_decimal(int src, s21_decimal* dst) {
+  if (dst == NULL) return ERROR;
+
+  int sign = 0;
+  dst->bits[0] = 0;
+  dst->bits[1] = 0;
+  dst->bits[2] = 0;
+  dst->bits[3] = 0;
+
+  if (src < 0) {
+    sign = 1;
+  } else {
+    sign = 0;
+  }
+
+  if (src == INT32_MIN) {
+    dst->bits[0] = (unsigned int)INT32_MAX + 1;
+  } else if (sign > 0) {
+    dst->bits[0] = (unsigned int)(-src);
+  } else {
+    dst->bits[0] = (unsigned int)(src);
+  }
+
+  set_scale_dec(dst, 0);
+  set_sign_dec(dst, sign);
+  return SUCCESS;
+}
+
+int s21_from_decimal_to_int(s21_decimal src, int* dst) {
+  int scale = check_scale_dec(&src);
+  if ((dst == NULL) || (scale > 28)) return ERROR;
+
+  int err_flag = 0;
+  int sign = check_sign_dec(src);
+
+  while (scale > 0) {
+    s21_div_by_10(&src);
+    scale--;
+  }
+
+  if (src.bits[1] != 0 || src.bits[2] != 0 ||
+      src.bits[0] > INT32_MAX + (sign ? 1U : 0U)) {
+    *dst = 0;
+    err_flag = 1;
+  } else {
+    int temp = (int)src.bits[0];
+    if (sign > 0) {
+      if (temp == (int)(INT32_MAX + 1U)) {
+        *dst = INT32_MIN;
+      } else {
+        *dst = -temp;
+      }
+    } else {
+      *dst = temp;
+    }
+  }
+  return err_flag;
+}
+
+int s21_from_float_to_decimal(float src, s21_decimal* dst) {
+  if (dst == NULL) return ERROR;
+  int err_flag = 0;
+  if (fabs(src) < S21_MIN_DEC_MODULUS) {
+    for (int i = 0; i < 4; i++) {
+      dst->bits[i] = 0;
+    }
+    err_flag = 1;
+  } else if (fabs(src) > S21_MAX_DEC_MODULUS) {
+    err_flag = 1;
+  } else {
+    for (int i = 0; i < 4; i++) {
+      dst->bits[i] = 0;
+    }
+    int sign = 0;
+    if (src < 0) {
+      sign = 1;
+      src = -(src);
+    }
+    long int new = (long int)src;
+    long int exp = 0;
+    while (src - ((float)new / (long int)(pow(10, exp))) != 0) {
+      exp++;
+      new = src*(long int)(pow(10, exp));
+    }
+    s21_from_int_to_decimal(new, dst);
+    if (sign) {
+      set_sign_dec(dst, 1);
+    }
+    dst->bits[3] += exp << 16;
+  }
+  return err_flag;
+}
+
+int s21_from_decimal_to_float(s21_decimal src, float* dst) {
+  int err_flag = 0;
+  int scale_src = check_scale_dec(&src);
+
+  if ((dst == NULL) || (scale_src > 28))
+    err_flag = ERROR;
+  else {
+    *dst = 0;
+    int minus = 1;
+    long double res = 0, two = 1;
+    int exp = get_exp_dec(src);
+    if (check_sign_dec(src) == 1) minus = -1;
+    for (int k = 0; k < 96; k++) {
+      if (check_bits_dec(src, k)) {
+        res += two;
+      }
+      two *= 2;
+    }
+    for (int k = 0; k < exp; k++) {
+      res /= 10;
+    }
+    *dst = minus * res;
+  }
+  return err_flag;
+}
